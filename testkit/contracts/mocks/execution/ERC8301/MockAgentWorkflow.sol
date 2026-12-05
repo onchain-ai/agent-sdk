@@ -36,6 +36,7 @@ contract MockAgentWorkflow is IAgentWorkflow {
 
     /// @notice replyHash => AgentReply storage
     struct StoredReply {
+        bytes32 operationId;
         bytes32 outputHash;
         bytes output;
         uint256 timestamp;
@@ -50,6 +51,7 @@ contract MockAgentWorkflow is IAgentWorkflow {
 
     mapping(bytes32 => StoredTask) private _tasks;
     mapping(bytes32 => StoredReply) private _replies;
+    mapping(bytes32 => bytes32) private _replyByOperation;
     mapping(bytes32 => RunState) private _runs;
     uint256 private _nonce;
 
@@ -100,14 +102,32 @@ contract MockAgentWorkflow is IAgentWorkflow {
         return (_toAgentReply(sr), sr.verifier, sr.proven, sr.verificationDigest);
     }
 
-    function onAgentReply(AgentReply calldata reply) external {
-        bytes32 replyHash = _computeReplyHash(reply);
+    function getReplyHashByOperation(
+        bytes32 workflowRunId,
+        address replier,
+        bytes32 operationId
+    ) external view returns (bytes32 replyHash) {
+        return _replyByOperation[_operationKey(workflowRunId, replier, operationId)];
+    }
+
+    function onAgentReply(AgentReply calldata reply) external returns (bytes32 replyHash) {
+        require(reply.operationId != bytes32(0), "MockAgentWorkflow: zero operationId");
+
+        bytes32 opKey = _operationKey(reply.workflowRunId, reply.replier, reply.operationId);
+        bytes32 existing = _replyByOperation[opKey];
+        if (existing != bytes32(0)) {
+            return existing;
+        }
+
+        replyHash = _computeReplyHash(reply);
 
         StoredReply storage sr = _replies[replyHash];
         require(!sr.exists, "MockAgentWorkflow: duplicate reply");
 
         _storeReplyFromCalldata(replyHash, reply);
+        _replyByOperation[opKey] = replyHash;
 
+        emit AgentReplyAnchored(reply.workflowRunId, replyHash, reply.replier);
         emit NewAgentTask(reply.workflowRunId, 2, bytes32(0));
     }
 
@@ -136,9 +156,26 @@ contract MockAgentWorkflow is IAgentWorkflow {
         return keccak256(abi.encode(stage, taskSeq, inputHash, timestamp, expiresAt, innerHash, workflowRunId));
     }
 
+    function _operationKey(
+        bytes32 workflowRunId,
+        address replier,
+        bytes32 operationId
+    ) internal pure returns (bytes32) {
+        return keccak256(abi.encode(workflowRunId, replier, operationId));
+    }
+
     function _computeReplyHash(AgentReply memory reply) internal pure returns (bytes32) {
         bytes32 innerHash = keccak256(abi.encodePacked(reply.prevTaskHashes));
-        return keccak256(abi.encode(reply.outputHash, reply.timestamp, reply.replier, innerHash, reply.workflowRunId));
+        return keccak256(
+            abi.encode(
+                reply.operationId,
+                reply.outputHash,
+                reply.timestamp,
+                reply.replier,
+                innerHash,
+                reply.workflowRunId
+            )
+        );
     }
 
     function _storeTask(
@@ -166,6 +203,7 @@ contract MockAgentWorkflow is IAgentWorkflow {
 
     function _storeReplyFromCalldata(bytes32 replyHash, AgentReply calldata reply) internal {
         StoredReply storage sr = _replies[replyHash];
+        sr.operationId = reply.operationId;
         sr.outputHash = reply.outputHash;
         sr.output = reply.output;
         sr.timestamp = reply.timestamp;
@@ -193,6 +231,7 @@ contract MockAgentWorkflow is IAgentWorkflow {
 
     function _toAgentReply(StoredReply storage sr) internal view returns (AgentReply memory) {
         return AgentReply({
+            operationId: sr.operationId,
             outputHash: sr.outputHash,
             output: sr.output,
             timestamp: sr.timestamp,

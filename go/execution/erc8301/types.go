@@ -32,6 +32,7 @@ type AgentTask struct {
 // AgentReply is a reply submitted by an agent in response to a dispatched
 // task (ERC-8301 AgentReply).
 type AgentReply struct {
+	OperationId    common.Hash    // Opaque logical operation identifier; stable across retries.
 	OutputHash     common.Hash    // keccak256(output).
 	Output         []byte         // Reply output plaintext; MAY be empty.
 	Timestamp      *big.Int       // Off-chain execution time (Unix).

@@ -169,25 +169,55 @@ func (c *AgentWorkflowClient) GetReply(ctx context.Context, replyHash common.Has
 	return decoded.Reply, decoded.Verifier, decoded.Proven, decoded.VerificationDigest, nil
 }
 
+// GetReplyHashByOperation resolves a logical reply operation to its canonical
+// replyHash via the getReplyHashByOperation view. Returns common.Hash{}
+// (bytes32(0)) if the operation has not been anchored.
+func (c *AgentWorkflowClient) GetReplyHashByOperation(ctx context.Context, workflowRunId common.Hash, replier common.Address, operationId common.Hash) (common.Hash, error) {
+	out, err := c.callView(ctx, "getReplyHashByOperation", workflowRunId, replier, operationId)
+	if err != nil {
+		return common.Hash{}, err
+	}
+	vals, err := c.outputs("getReplyHashByOperation", out)
+	if err != nil {
+		return common.Hash{}, err
+	}
+	if len(vals) != 1 {
+		return common.Hash{}, fmt.Errorf("erc8301: getReplyHashByOperation returned %d outputs, want 1", len(vals))
+	}
+	return asHash(vals[0])
+}
+
 // OnAgentReply submits a reply to a dispatched task by broadcasting
-// onAgentReply(reply) and waits for the transaction to be mined, so that a
-// subsequent GetReply sees the anchored reply. reply.Replier MUST equal the
-// signing account's address; the contract anchors the reply under its derived
-// replyHash (see ComputeReplyHash). Returns ErrNoSigner if the client has no
-// private key.
-func (c *AgentWorkflowClient) OnAgentReply(ctx context.Context, reply AgentReply) (*types.Transaction, error) {
+// onAgentReply(reply), waits for the transaction to be mined, and returns the
+// canonical replyHash for the logical operation along with the transaction.
+// reply.Replier MUST equal the signing account's address. Retries under the
+// same (workflowRunId, replier, operationId) resolve to the first anchored
+// replyHash. Returns ErrNoSigner if the client has no private key.
+func (c *AgentWorkflowClient) OnAgentReply(ctx context.Context, reply AgentReply) (common.Hash, *types.Transaction, error) {
 	if c.key == nil {
-		return nil, ErrNoSigner
+		return common.Hash{}, nil, ErrNoSigner
 	}
 	tx, err := c.transact(ctx, "onAgentReply", reply)
 	if err != nil {
-		return nil, err
+		return common.Hash{}, nil, err
 	}
-	_, err = bind.WaitMined(ctx, c.rpc, tx)
+	receipt, err := bind.WaitMined(ctx, c.rpc, tx)
 	if err != nil {
-		return nil, fmt.Errorf("erc8301: wait for onAgentReply to mine: %w", err)
+		return common.Hash{}, nil, fmt.Errorf("erc8301: wait for onAgentReply to mine: %w", err)
 	}
-	return tx, nil
+	if replyHash, ok, err := parseAgentReplyAnchored(receipt); err != nil {
+		return common.Hash{}, nil, err
+	} else if ok {
+		return replyHash, tx, nil
+	}
+	resolved, err := c.GetReplyHashByOperation(ctx, reply.WorkflowRunId, reply.Replier, reply.OperationId)
+	if err != nil {
+		return common.Hash{}, nil, fmt.Errorf("erc8301: resolve replyHash after onAgentReply: %w", err)
+	}
+	if resolved == (common.Hash{}) {
+		return common.Hash{}, nil, fmt.Errorf("erc8301: replyHash not found in AgentReplyAnchored event or operation registry")
+	}
+	return resolved, tx, nil
 }
 
 // OnAgentProve submits a cryptographic proof covering one or more anchored
@@ -319,6 +349,31 @@ func parseNewAgentTask(receipt *types.Receipt) (RunInfo, error) {
 		}, nil
 	}
 	return RunInfo{}, fmt.Errorf("erc8301: NewAgentTask event not found in run receipt")
+}
+
+// parseAgentReplyAnchored extracts replyHash from an AgentReplyAnchored event
+// log (topic 0 = event signature; topic 1 = workflowRunId; topic 2 = replyHash;
+// topic 3 = replier). Returns ok=false if the receipt contains no such event
+// (e.g. an idempotent retry that returned the existing canonical replyHash).
+func parseAgentReplyAnchored(receipt *types.Receipt) (common.Hash, bool, error) {
+	a, err := AgentWorkflowABI()
+	if err != nil {
+		return common.Hash{}, false, fmt.Errorf("erc8301: parse ABI: %w", err)
+	}
+	evt, ok := a.Events["AgentReplyAnchored"]
+	if !ok {
+		return common.Hash{}, false, fmt.Errorf("erc8301: ABI has no event AgentReplyAnchored")
+	}
+	for _, log := range receipt.Logs {
+		if len(log.Topics) == 0 || log.Topics[0] != evt.ID {
+			continue
+		}
+		if len(log.Topics) != 4 {
+			return common.Hash{}, false, fmt.Errorf("erc8301: AgentReplyAnchored log has %d topics, want 4", len(log.Topics))
+		}
+		return common.BytesToHash(log.Topics[2].Bytes()), true, nil
+	}
+	return common.Hash{}, false, nil
 }
 
 func asRunStatus(v interface{}) (RunStatus, error) {

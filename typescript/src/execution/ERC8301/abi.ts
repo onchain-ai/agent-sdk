@@ -54,6 +54,7 @@ export const agentWorkflowAbi = [
         name: 'reply',
         type: 'tuple',
         components: [
+          { name: 'operationId', type: 'bytes32' },
           { name: 'outputHash', type: 'bytes32' },
           { name: 'output', type: 'bytes' },
           { name: 'timestamp', type: 'uint256' },
@@ -69,6 +70,17 @@ export const agentWorkflowAbi = [
   },
   {
     type: 'function',
+    name: 'getReplyHashByOperation',
+    stateMutability: 'view',
+    inputs: [
+      { name: 'workflowRunId', type: 'bytes32' },
+      { name: 'replier', type: 'address' },
+      { name: 'operationId', type: 'bytes32' },
+    ],
+    outputs: [{ name: 'replyHash', type: 'bytes32' }],
+  },
+  {
+    type: 'function',
     name: 'onAgentReply',
     stateMutability: 'nonpayable',
     inputs: [
@@ -76,6 +88,7 @@ export const agentWorkflowAbi = [
         name: 'reply',
         type: 'tuple',
         components: [
+          { name: 'operationId', type: 'bytes32' },
           { name: 'outputHash', type: 'bytes32' },
           { name: 'output', type: 'bytes' },
           { name: 'timestamp', type: 'uint256' },
@@ -85,7 +98,7 @@ export const agentWorkflowAbi = [
         ],
       },
     ],
-    outputs: [],
+    outputs: [{ name: 'replyHash', type: 'bytes32' }],
   },
   {
     type: 'function',
@@ -104,6 +117,15 @@ export const agentWorkflowAbi = [
       { name: 'workflowRunId', type: 'bytes32', indexed: true },
       { name: 'stage', type: 'uint8', indexed: true },
       { name: 'taskHash', type: 'bytes32', indexed: true },
+    ],
+  },
+  {
+    type: 'event',
+    name: 'AgentReplyAnchored',
+    inputs: [
+      { name: 'workflowRunId', type: 'bytes32', indexed: true },
+      { name: 'replyHash', type: 'bytes32', indexed: true },
+      { name: 'replier', type: 'address', indexed: true },
     ],
   },
   {

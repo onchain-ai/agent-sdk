@@ -98,6 +98,7 @@ def compute_task_hash(
 
 
 def compute_reply_hash(
+    operation_id: str,
     output_hash: str,
     timestamp: int,
     replier: str,
@@ -108,7 +109,7 @@ def compute_reply_hash(
 
     ERC-8301 §AgentReply:
         replyHash = keccak256(abi.encode(
-            outputHash, timestamp, replier,
+            operationId, outputHash, timestamp, replier,
             keccak256(abi.encodePacked(prevTaskHashes)),
             workflowRunId))
 
@@ -117,6 +118,7 @@ def compute_reply_hash(
     — NOT bytes32(0).
 
     Args:
+        operation_id: Opaque logical operation identifier (0x-prefixed 32-byte hex string).
         output_hash: keccak256(output) as 0x-prefixed 32-byte hex string.
         timestamp: Off-chain execution time (Unix).
         replier: Agent address (0x-prefixed 20-byte hex string).
@@ -129,10 +131,10 @@ def compute_reply_hash(
     # innerHash = keccak256(abi.encodePacked(prevTaskHashesPacked))
     inner_hash = keccak(to_bytes(hexstr=prev_task_hashes_packed))
 
-    # replyHash = keccak256(abi.encode(outputHash, timestamp, replier, ...))
+    # replyHash = keccak256(abi.encode(operationId, outputHash, timestamp, replier, ...))
     encoded = _encode_fixed_types(
-        ["bytes32", "uint256", "address", "bytes32", "bytes32"],
-        [output_hash, timestamp, replier, inner_hash, workflow_run_id],
+        ["bytes32", "bytes32", "uint256", "address", "bytes32", "bytes32"],
+        [operation_id, output_hash, timestamp, replier, inner_hash, workflow_run_id],
     )
     reply_hash = keccak(encoded)
     return "0x" + reply_hash.hex()

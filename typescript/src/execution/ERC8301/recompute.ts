@@ -96,6 +96,7 @@ export function computeTaskHash(
  * @returns The 32-byte reply hash.
  */
 export function computeReplyHash(
+  operationId: Hex,
   outputHash: Hex,
   timestamp: bigint | number,
   replier: Hex,
@@ -107,12 +108,14 @@ export function computeReplyHash(
   const encoded = encodeAbiParameters(
     [
       { type: 'bytes32' },
+      { type: 'bytes32' },
       { type: 'uint256' },
       { type: 'address' },
       { type: 'bytes32' },
       { type: 'bytes32' },
     ],
     [
+      operationId,
       outputHash,
       BigInt(timestamp),
       replier,

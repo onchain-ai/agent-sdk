@@ -37,13 +37,14 @@ func TestGoldenTaskHash(t *testing.T) {
 	}
 }
 
-// Golden replyHash — computed and cross-verified with the TypeScript SDK's
-// computeReplyHash (no recompute-kit conformance vector exists for replies
-// yet): outputHash 0xabcd0000...0000, timestamp 1700000000, replier
+// Golden replyHash — computed and cross-verified with Foundry cast and the
+// TypeScript/Python SDKs: operationId 0x1111...1111, outputHash
+// 0xabcd0000...0000, timestamp 1700000000, replier
 // 0x70997970C51812dc3A010C7d01b50e0d17dc79C8, empty prevTaskHashes,
 // workflowRunId 0x0000...deadbeef.
 func TestGoldenReplyHash(t *testing.T) {
 	got, err := ComputeReplyHash(
+		common.HexToHash("0x1111111111111111111111111111111111111111111111111111111111111111"),
 		common.HexToHash("0xabcd000000000000000000000000000000000000000000000000000000000000"),
 		1700000000,
 		common.HexToAddress("0x70997970C51812dc3A010C7d01b50e0d17dc79C8"),
@@ -53,7 +54,7 @@ func TestGoldenReplyHash(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ComputeReplyHash returned error: %v", err)
 	}
-	want := common.HexToHash("0x65aa5c380a15de82c67b2fb95dacfb12cb327939fd3867c3eb1b64729f17766d")
+	want := common.HexToHash("0x7bb5fd45a80bd78d3906574577b48905ac4f6e70e9bd4d4147399f5aa8ab2c15")
 	if got != want {
 		t.Errorf("ComputeReplyHash = %s, want %s", got.Hex(), want.Hex())
 	}
@@ -169,14 +170,15 @@ func TestNonEmptyPrevReplyHashesDifferentTaskHash(t *testing.T) {
 }
 
 func TestReplyHashDeterministic(t *testing.T) {
+	opID := common.HexToHash("0x1111111111111111111111111111111111111111111111111111111111111111")
 	output := common.HexToHash("0xabcd000000000000000000000000000000000000000000000000000000000000")
 	replier := common.HexToAddress("0x70997970C51812dc3A010C7d01b50e0d17dc79C8")
 	runID := common.HexToHash("0x00000000000000000000000000000000000000000000000000000000deadbeef")
-	a, err := ComputeReplyHash(output, 1700000000, replier, nil, runID)
+	a, err := ComputeReplyHash(opID, output, 1700000000, replier, nil, runID)
 	if err != nil {
 		t.Fatalf("ComputeReplyHash returned error: %v", err)
 	}
-	b, err := ComputeReplyHash(output, 1700000000, replier, nil, runID)
+	b, err := ComputeReplyHash(opID, output, 1700000000, replier, nil, runID)
 	if err != nil {
 		t.Fatalf("ComputeReplyHash returned error: %v", err)
 	}
@@ -185,16 +187,36 @@ func TestReplyHashDeterministic(t *testing.T) {
 	}
 }
 
+func TestDifferentOperationIdDifferentReplyHash(t *testing.T) {
+	output := common.HexToHash("0xabcd000000000000000000000000000000000000000000000000000000000000")
+	replier := common.HexToAddress("0x70997970C51812dc3A010C7d01b50e0d17dc79C8")
+	runID := common.HexToHash("0x00000000000000000000000000000000000000000000000000000000deadbeef")
+	opA := common.HexToHash("0x1111111111111111111111111111111111111111111111111111111111111111")
+	opB := common.HexToHash("0x2222222222222222222222222222222222222222222222222222222222222222")
+	a, err := ComputeReplyHash(opA, output, 1700000000, replier, nil, runID)
+	if err != nil {
+		t.Fatalf("ComputeReplyHash returned error: %v", err)
+	}
+	b, err := ComputeReplyHash(opB, output, 1700000000, replier, nil, runID)
+	if err != nil {
+		t.Fatalf("ComputeReplyHash returned error: %v", err)
+	}
+	if a == b {
+		t.Error("different operationIds produced the same reply hash")
+	}
+}
+
 func TestDifferentReplierDifferentReplyHash(t *testing.T) {
+	opID := common.HexToHash("0x1111111111111111111111111111111111111111111111111111111111111111")
 	output := common.HexToHash("0xabcd000000000000000000000000000000000000000000000000000000000000")
 	runID := common.HexToHash("0x00000000000000000000000000000000000000000000000000000000deadbeef")
 	replierA := common.HexToAddress("0x70997970C51812dc3A010C7d01b50e0d17dc79C8")
 	replierB := common.HexToAddress("0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266")
-	a, err := ComputeReplyHash(output, 1700000000, replierA, nil, runID)
+	a, err := ComputeReplyHash(opID, output, 1700000000, replierA, nil, runID)
 	if err != nil {
 		t.Fatalf("ComputeReplyHash returned error: %v", err)
 	}
-	b, err := ComputeReplyHash(output, 1700000000, replierB, nil, runID)
+	b, err := ComputeReplyHash(opID, output, 1700000000, replierB, nil, runID)
 	if err != nil {
 		t.Fatalf("ComputeReplyHash returned error: %v", err)
 	}
@@ -210,7 +232,7 @@ func TestReplyHashVsTaskHashDifferent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ComputeTaskHash returned error: %v", err)
 	}
-	reply, err := ComputeReplyHash(common.Hash{}, 0, common.Address{}, nil, common.Hash{})
+	reply, err := ComputeReplyHash(common.Hash{}, common.Hash{}, 0, common.Address{}, nil, common.Hash{})
 	if err != nil {
 		t.Fatalf("ComputeReplyHash returned error: %v", err)
 	}

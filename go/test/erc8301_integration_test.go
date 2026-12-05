@@ -108,7 +108,9 @@ func TestERC8301AgentWorkflow(t *testing.T) {
 	}
 
 	// ── onAgentReply(): anchor a reply to the dispatched task ─────────────
+	opID := crypto.Keccak256Hash([]byte("go-op-1"))
 	reply := erc8301.AgentReply{
+		OperationId:    opID,
 		OutputHash:     crypto.Keccak256Hash([]byte("agent-1 output")),
 		Output:         []byte("agent-1 output"),
 		Timestamp:      big.NewInt(1700000000),
@@ -116,13 +118,14 @@ func TestERC8301AgentWorkflow(t *testing.T) {
 		PrevTaskHashes: []common.Hash{info.TaskHash},
 		WorkflowRunId:  info.WorkflowRunId,
 	}
-	if _, err := client.OnAgentReply(context.Background(), reply); err != nil {
+	returnedHash, _, err := client.OnAgentReply(context.Background(), reply)
+	if err != nil {
 		t.Fatalf("OnAgentReply: %v", err)
 	}
 
 	// ── recompute-to-verify: replyHash anchors under the off-chain hash ──
 	replyHash, err := erc8301.ComputeReplyHash(
-		reply.OutputHash, reply.Timestamp.Uint64(), reply.Replier,
+		reply.OperationId, reply.OutputHash, reply.Timestamp.Uint64(), reply.Replier,
 		packHashes(reply.PrevTaskHashes),
 		reply.WorkflowRunId,
 	)
@@ -130,10 +133,50 @@ func TestERC8301AgentWorkflow(t *testing.T) {
 		t.Fatalf("ComputeReplyHash: %v", err)
 	}
 	t.Logf("recomputed replyHash = %s", replyHash.Hex())
+	if returnedHash != replyHash {
+		t.Errorf("OnAgentReply returned replyHash %s, want %s", returnedHash.Hex(), replyHash.Hex())
+	}
+
+	// ── getReplyHashByOperation(): known op resolves, unknown returns zero ─
+	byOp, err := client.GetReplyHashByOperation(context.Background(), info.WorkflowRunId, signer, opID)
+	if err != nil {
+		t.Fatalf("GetReplyHashByOperation(known): %v", err)
+	}
+	if byOp != replyHash {
+		t.Errorf("GetReplyHashByOperation(known) = %s, want %s", byOp.Hex(), replyHash.Hex())
+	}
+	unknownByOp, err := client.GetReplyHashByOperation(context.Background(), info.WorkflowRunId, signer, crypto.Keccak256Hash([]byte("unknown-op")))
+	if err != nil {
+		t.Fatalf("GetReplyHashByOperation(unknown): %v", err)
+	}
+	if unknownByOp != (common.Hash{}) {
+		t.Errorf("GetReplyHashByOperation(unknown) = %s, want zero hash", unknownByOp.Hex())
+	}
+
+	// ── idempotent retry under same operationId returns canonical replyHash
+	retryReply := erc8301.AgentReply{
+		OperationId:    opID,
+		OutputHash:     crypto.Keccak256Hash([]byte("agent-1 retry output")),
+		Output:         []byte("agent-1 retry output"),
+		Timestamp:      big.NewInt(1700000010),
+		Replier:        signer,
+		PrevTaskHashes: []common.Hash{info.TaskHash},
+		WorkflowRunId:  info.WorkflowRunId,
+	}
+	retryHash, _, err := client.OnAgentReply(context.Background(), retryReply)
+	if err != nil {
+		t.Fatalf("OnAgentReply(retry): %v", err)
+	}
+	if retryHash != replyHash {
+		t.Errorf("OnAgentReply(retry) = %s, want canonical %s", retryHash.Hex(), replyHash.Hex())
+	}
 
 	storedReply, verifier, replyProven, digest, err := client.GetReply(context.Background(), replyHash)
 	if err != nil {
 		t.Fatalf("GetReply(%s): %v", replyHash.Hex(), err)
+	}
+	if storedReply.OperationId != opID {
+		t.Errorf("stored reply operationId = %s, want %s", storedReply.OperationId.Hex(), opID.Hex())
 	}
 	if storedReply.OutputHash != reply.OutputHash {
 		t.Errorf("stored reply outputHash = %s, want %s", storedReply.OutputHash.Hex(), reply.OutputHash.Hex())

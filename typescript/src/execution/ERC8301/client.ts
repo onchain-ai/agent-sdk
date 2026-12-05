@@ -100,10 +100,31 @@ export class AgentWorkflowClient {
   }
 
   /**
-   * Agent submits a reply to a dispatched task.
+   * Resolve a logical reply operation to its canonical replyHash.
+   * Returns bytes32(0) if unknown.
    */
-  async onAgentReply(reply: AgentReply): Promise<void> {
-    await this.send('onAgentReply', [reply])
+  async getReplyHashByOperation(
+    workflowRunId: Hex,
+    replier: Address,
+    operationId: Hex,
+  ): Promise<Hex> {
+    return this.read<Hex>('getReplyHashByOperation', [workflowRunId, replier, operationId])
+  }
+
+  /**
+   * Agent submits a reply to a dispatched task and returns the canonical replyHash.
+   */
+  async onAgentReply(reply: AgentReply): Promise<Hex> {
+    const { request, result } = await this.publicClient.simulateContract({
+      address: this.address,
+      abi: this.abi,
+      functionName: 'onAgentReply',
+      args: [reply],
+      account: this.walletClient.account,
+    } as never)
+    const hash = await this.walletClient.writeContract(request as never)
+    await this.publicClient.waitForTransactionReceipt({ hash })
+    return result as Hex
   }
 
   /**

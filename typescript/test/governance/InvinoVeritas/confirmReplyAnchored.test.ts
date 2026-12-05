@@ -43,9 +43,11 @@ describe('ReviewGateClient.confirmReplyAnchored (ERC-8301 IAgentWorkflow, real l
     const expiresAt = BigInt(Math.floor(Date.now() / 1000) + 1000)
     const { workflowRunId } = await workflowClient.run(inputHash, '0x', expiresAt)
 
+    const operationId = keccak256(toHex('confirmReplyAnchored-op-1'))
     const outputHash = keccak256(toHex('real review verdict output'))
     const timestamp = BigInt(Math.floor(Date.now() / 1000))
     const reply: AgentReply = {
+      operationId,
       outputHash,
       output: '0x',
       timestamp,
@@ -54,7 +56,7 @@ describe('ReviewGateClient.confirmReplyAnchored (ERC-8301 IAgentWorkflow, real l
       workflowRunId,
     }
     await workflowClient.onAgentReply(reply)
-    const replyHash = computeReplyHash(outputHash, timestamp, account.address, '0x' as `0x${string}`, workflowRunId)
+    const replyHash = computeReplyHash(operationId, outputHash, timestamp, account.address, '0x' as `0x${string}`, workflowRunId)
 
     const status = await reviewClient.confirmReplyAnchored(
       { rpcUrl: ANVIL_RPC_URL, address: contractAddress },
@@ -73,9 +75,11 @@ describe('ReviewGateClient.confirmReplyAnchored (ERC-8301 IAgentWorkflow, real l
     const expiresAt = BigInt(Math.floor(Date.now() / 1000) + 1000)
     const { workflowRunId } = await workflowClient.run(inputHash, '0x', expiresAt)
 
+    const operationId = keccak256(toHex('confirmReplyAnchored-op-2'))
     const outputHash = keccak256(toHex('real review verdict output, proven case'))
     const timestamp = BigInt(Math.floor(Date.now() / 1000))
     const reply: AgentReply = {
+      operationId,
       outputHash,
       output: '0x',
       timestamp,
@@ -84,7 +88,7 @@ describe('ReviewGateClient.confirmReplyAnchored (ERC-8301 IAgentWorkflow, real l
       workflowRunId,
     }
     await workflowClient.onAgentReply(reply)
-    const replyHash = computeReplyHash(outputHash, timestamp, account.address, '0x' as `0x${string}`, workflowRunId)
+    const replyHash = computeReplyHash(operationId, outputHash, timestamp, account.address, '0x' as `0x${string}`, workflowRunId)
 
     const proofBytes = '0x70726f6f66' as `0x${string}` // "proof"
     await workflowClient.onAgentProve([replyHash], proofBytes)

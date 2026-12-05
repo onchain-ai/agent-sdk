@@ -66,6 +66,7 @@ const agentWorkflowABIJSON = `[
         "name": "reply",
         "type": "tuple",
         "components": [
+          {"name": "operationId", "type": "bytes32"},
           {"name": "outputHash", "type": "bytes32"},
           {"name": "output", "type": "bytes"},
           {"name": "timestamp", "type": "uint256"},
@@ -81,6 +82,17 @@ const agentWorkflowABIJSON = `[
   },
   {
     "type": "function",
+    "name": "getReplyHashByOperation",
+    "stateMutability": "view",
+    "inputs": [
+      {"name": "workflowRunId", "type": "bytes32"},
+      {"name": "replier", "type": "address"},
+      {"name": "operationId", "type": "bytes32"}
+    ],
+    "outputs": [{"name": "replyHash", "type": "bytes32"}]
+  },
+  {
+    "type": "function",
     "name": "onAgentReply",
     "stateMutability": "nonpayable",
     "inputs": [
@@ -88,6 +100,7 @@ const agentWorkflowABIJSON = `[
         "name": "reply",
         "type": "tuple",
         "components": [
+          {"name": "operationId", "type": "bytes32"},
           {"name": "outputHash", "type": "bytes32"},
           {"name": "output", "type": "bytes"},
           {"name": "timestamp", "type": "uint256"},
@@ -97,7 +110,7 @@ const agentWorkflowABIJSON = `[
         ]
       }
     ],
-    "outputs": []
+    "outputs": [{"name": "replyHash", "type": "bytes32"}]
   },
   {
     "type": "function",
@@ -117,6 +130,16 @@ const agentWorkflowABIJSON = `[
       {"name": "workflowRunId", "type": "bytes32", "indexed": true},
       {"name": "stage", "type": "uint8", "indexed": true},
       {"name": "taskHash", "type": "bytes32", "indexed": true}
+    ]
+  },
+  {
+    "type": "event",
+    "name": "AgentReplyAnchored",
+    "anonymous": false,
+    "inputs": [
+      {"name": "workflowRunId", "type": "bytes32", "indexed": true},
+      {"name": "replyHash", "type": "bytes32", "indexed": true},
+      {"name": "replier", "type": "address", "indexed": true}
     ]
   }
 ]`

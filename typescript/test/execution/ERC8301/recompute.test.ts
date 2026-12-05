@@ -146,9 +146,12 @@ describe('computeTaskHash (ERC-8301 recompute)', () => {
 })
 
 describe('computeReplyHash (ERC-8301 recompute)', () => {
+  const OP_ID = '0x1111111111111111111111111111111111111111111111111111111111111111' as Hex
+
   describe('basic behavior', () => {
     it('produces a deterministic 32-byte hash', () => {
       const hash = computeReplyHash(
+        OP_ID,
         '0x1c8aff950685c2ed4bc3174f3472287b56d9517b9c948127319a09a7a36deac8',
         1700000000n,
         '0x70997970C51812dc3A010C7d01b50e0d17dc79C8',
@@ -159,6 +162,7 @@ describe('computeReplyHash (ERC-8301 recompute)', () => {
       expect(hash.startsWith('0x')).toBe(true)
       // Same inputs always produce the same result
       const hash2 = computeReplyHash(
+        OP_ID,
         '0x1c8aff950685c2ed4bc3174f3472287b56d9517b9c948127319a09a7a36deac8',
         1700000000n,
         '0x70997970C51812dc3A010C7d01b50e0d17dc79C8',
@@ -170,6 +174,7 @@ describe('computeReplyHash (ERC-8301 recompute)', () => {
 
     it('empty prevTaskHashesPacked produces keccak256("") not bytes32(0)', () => {
       const hash = computeReplyHash(
+        OP_ID,
         '0x1c8aff950685c2ed4bc3174f3472287b56d9517b9c948127319a09a7a36deac8',
         1700000000n,
         '0x70997970C51812dc3A010C7d01b50e0d17dc79C8',
@@ -185,6 +190,7 @@ describe('computeReplyHash (ERC-8301 recompute)', () => {
 
     it('different replier addresses produce different reply hashes', () => {
       const hash1 = computeReplyHash(
+        OP_ID,
         '0x1c8aff950685c2ed4bc3174f3472287b56d9517b9c948127319a09a7a36deac8',
         1700000000n,
         '0x70997970C51812dc3A010C7d01b50e0d17dc79C8',
@@ -193,6 +199,7 @@ describe('computeReplyHash (ERC-8301 recompute)', () => {
       )
 
       const hash2 = computeReplyHash(
+        OP_ID,
         '0x1c8aff950685c2ed4bc3174f3472287b56d9517b9c948127319a09a7a36deac8',
         1700000000n,
         '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266',
@@ -200,6 +207,26 @@ describe('computeReplyHash (ERC-8301 recompute)', () => {
         '0x00000000000000000000000000000000000000000000000000000000deadbeef',
       )
 
+      expect(hash1).not.toBe(hash2)
+    })
+
+    it('different operationIds produce different reply hashes', () => {
+      const hash1 = computeReplyHash(
+        OP_ID,
+        '0x1c8aff950685c2ed4bc3174f3472287b56d9517b9c948127319a09a7a36deac8',
+        1700000000n,
+        '0x70997970C51812dc3A010C7d01b50e0d17dc79C8',
+        '0x' as Hex,
+        '0x00000000000000000000000000000000000000000000000000000000deadbeef',
+      )
+      const hash2 = computeReplyHash(
+        '0x2222222222222222222222222222222222222222222222222222222222222222' as Hex,
+        '0x1c8aff950685c2ed4bc3174f3472287b56d9517b9c948127319a09a7a36deac8',
+        1700000000n,
+        '0x70997970C51812dc3A010C7d01b50e0d17dc79C8',
+        '0x' as Hex,
+        '0x00000000000000000000000000000000000000000000000000000000deadbeef',
+      )
       expect(hash1).not.toBe(hash2)
     })
   })

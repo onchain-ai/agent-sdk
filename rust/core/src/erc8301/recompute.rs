@@ -15,6 +15,7 @@ sol! {
 
     /// Solidity struct matching AgentReply encoding.
     struct ReplyEncoding {
+        bytes32 operationId;
         bytes32 outputHash;
         uint256 timestamp;
         address replier;
@@ -68,9 +69,10 @@ pub fn compute_task_hash(
 /// Compute the reply hash for an AgentReply.
 ///
 /// ERC-8301 §AgentReply:
-///   replyHash = keccak256(abi.encode(outputHash, timestamp, replier,
+///   replyHash = keccak256(abi.encode(operationId, outputHash, timestamp, replier,
 ///       keccak256(abi.encodePacked(prevTaskHashes)), workflowRunId))
 pub fn compute_reply_hash(
+    operation_id: FixedBytes<32>,
     output_hash: FixedBytes<32>,
     timestamp: U256,
     replier: Address,
@@ -79,6 +81,7 @@ pub fn compute_reply_hash(
 ) -> FixedBytes<32> {
     let inner_hash = compute_inner_hash(prev_task_hashes_packed);
     let enc = ReplyEncoding {
+        operationId: operation_id,
         outputHash: output_hash,
         timestamp,
         replier,
@@ -190,6 +193,7 @@ mod tests {
             FixedBytes::ZERO,
         );
         let reply = compute_reply_hash(
+            FixedBytes::ZERO,
             FixedBytes::ZERO,
             U256::ZERO,
             Address::ZERO,

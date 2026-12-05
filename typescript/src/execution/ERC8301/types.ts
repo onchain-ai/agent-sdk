@@ -16,6 +16,7 @@ export interface AgentTask {
 }
 
 export interface AgentReply {
+  operationId: `0x${string}`
   outputHash: `0x${string}`
   output: `0x${string}`
   timestamp: bigint

@@ -94,15 +94,15 @@ func ComputeTaskHash(stage uint8, taskSeq uint64, inputHash common.Hash, timesta
 
 // ComputeReplyHash computes the reply hash for an ERC-8301 AgentReply.
 //
-//	replyHash = keccak256(abi.encode(outputHash, timestamp, replier,
+//	replyHash = keccak256(abi.encode(operationId, outputHash, timestamp, replier,
 //	    innerHash, workflowRunId))
 //
 // where innerHash = keccak256(abi.encodePacked(prevTaskHashesPacked)).
 //
-// ABI encode types: bytes32, uint256, address, bytes32, bytes32 — the
+// ABI encode types: bytes32, bytes32, uint256, address, bytes32, bytes32 — the
 // address is left-padded to 32 bytes like any other static value. Returns an
 // error if a type or the pack fails; never panics.
-func ComputeReplyHash(outputHash common.Hash, timestamp uint64, replier common.Address, prevTaskHashesPacked []byte, workflowRunId common.Hash) (common.Hash, error) {
+func ComputeReplyHash(operationId common.Hash, outputHash common.Hash, timestamp uint64, replier common.Address, prevTaskHashesPacked []byte, workflowRunId common.Hash) (common.Hash, error) {
 	innerHash := ComputeInnerHash(prevTaskHashesPacked)
 
 	uint256Type, err := abi.NewType("uint256", "", nil)
@@ -119,12 +119,14 @@ func ComputeReplyHash(outputHash common.Hash, timestamp uint64, replier common.A
 	}
 	args := abi.Arguments{
 		{Type: bytes32Type},
+		{Type: bytes32Type},
 		{Type: uint256Type},
 		{Type: addressType},
 		{Type: bytes32Type},
 		{Type: bytes32Type},
 	}
 	packed, err := args.Pack(
+		operationId,
 		outputHash,
 		new(big.Int).SetUint64(timestamp),
 		replier,

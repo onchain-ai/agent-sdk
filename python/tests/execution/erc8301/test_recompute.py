@@ -121,9 +121,12 @@ class TestComputeTaskHash:
 class TestComputeReplyHash:
     """ERC-8301 recompute: replyHash for AgentReply."""
 
+    OP_ID = "0x1111111111111111111111111111111111111111111111111111111111111111"
+
     def test_deterministic(self):
         """Same inputs always produce the same hash."""
         hash1 = compute_reply_hash(
+            self.OP_ID,
             "0x1c8aff950685c2ed4bc3174f3472287b56d9517b9c948127319a09a7a36deac8",
             1700000000,
             "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
@@ -133,6 +136,7 @@ class TestComputeReplyHash:
         assert len(hash1) == 66
         assert hash1.startswith("0x")
         hash2 = compute_reply_hash(
+            self.OP_ID,
             "0x1c8aff950685c2ed4bc3174f3472287b56d9517b9c948127319a09a7a36deac8",
             1700000000,
             "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
@@ -144,6 +148,7 @@ class TestComputeReplyHash:
     def test_empty_prev_task_hashes(self):
         """Empty prevTaskHashesPacked produces keccak256("") not bytes32(0)."""
         result = compute_reply_hash(
+            self.OP_ID,
             "0x1c8aff950685c2ed4bc3174f3472287b56d9517b9c948127319a09a7a36deac8",
             1700000000,
             "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
@@ -157,6 +162,7 @@ class TestComputeReplyHash:
     def test_different_repliers_diff_hashes(self):
         """Different replier addresses produce different reply hashes."""
         hash1 = compute_reply_hash(
+            self.OP_ID,
             "0x1c8aff950685c2ed4bc3174f3472287b56d9517b9c948127319a09a7a36deac8",
             1700000000,
             "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
@@ -164,9 +170,30 @@ class TestComputeReplyHash:
             "0x00000000000000000000000000000000000000000000000000000000deadbeef",
         )
         hash2 = compute_reply_hash(
+            self.OP_ID,
             "0x1c8aff950685c2ed4bc3174f3472287b56d9517b9c948127319a09a7a36deac8",
             1700000000,
             "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+            "0x",
+            "0x00000000000000000000000000000000000000000000000000000000deadbeef",
+        )
+        assert hash1 != hash2
+
+    def test_different_operation_ids_diff_hashes(self):
+        """Distinct operation_ids produce distinct reply hashes for identical payloads."""
+        hash1 = compute_reply_hash(
+            self.OP_ID,
+            "0x1c8aff950685c2ed4bc3174f3472287b56d9517b9c948127319a09a7a36deac8",
+            1700000000,
+            "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+            "0x",
+            "0x00000000000000000000000000000000000000000000000000000000deadbeef",
+        )
+        hash2 = compute_reply_hash(
+            "0x2222222222222222222222222222222222222222222222222222222222222222",
+            "0x1c8aff950685c2ed4bc3174f3472287b56d9517b9c948127319a09a7a36deac8",
+            1700000000,
+            "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
             "0x",
             "0x00000000000000000000000000000000000000000000000000000000deadbeef",
         )

@@ -25,6 +25,7 @@ class AgentTask:
 
 @dataclass(frozen=True)
 class AgentReply:
+    operation_id: str
     output_hash: str
     output: bytes
     timestamp: int
@@ -152,10 +153,41 @@ class AgentWorkflowClient:
             verification_digest=_to_hex_str(verification_digest),
         )
 
-    def on_agent_reply(self, reply: AgentReply) -> None:
-        """Agent submits a reply to a dispatched task."""
+    def get_reply_hash_by_operation(
+        self, workflow_run_id: str, replier: str, operation_id: str
+    ) -> str | None:
+        """Resolve a logical reply operation to its canonical replyHash.
+
+        Returns None if the operation has not been anchored (contract returns bytes32(0)).
+        """
+        raw_hash = self._contract.functions.getReplyHashByOperation(
+            Web3.to_bytes(hexstr=workflow_run_id),
+            Web3.to_checksum_address(replier),
+            Web3.to_bytes(hexstr=operation_id),
+        ).call()
+        hex_hash = _to_hex_str(raw_hash)
+        if hex_hash == "0x" + "00" * 32:
+            return None
+        return hex_hash
+
+    def on_agent_reply(self, reply: AgentReply) -> str:
+        """Agent submits a reply to a dispatched task and returns the canonical replyHash."""
         raw = _reply_to_raw(reply)
-        self._send("onAgentReply", raw)
+        tx_hash = self._contract.functions.onAgentReply(raw).transact()
+        receipt = self._w3.eth.wait_for_transaction_receipt(tx_hash)
+        events = self._contract.events.AgentReplyAnchored().process_receipt(
+            receipt, errors=DISCARD
+        )
+        if events:
+            return _to_hex_str(events[0]["args"]["replyHash"])
+        resolved = self.get_reply_hash_by_operation(
+            reply.workflow_run_id, reply.replier, reply.operation_id
+        )
+        if resolved is None:
+            raise RuntimeError(
+                "on_agent_reply: replyHash not found in AgentReplyAnchored event or operation registry"
+            )
+        return resolved
 
     def on_agent_prove(self, reply_hashes: list[str], proof: bytes) -> None:
         """Submit a cryptographic proof covering one or more anchored replies."""
@@ -194,18 +226,20 @@ def _raw_to_task(raw: tuple) -> AgentTask:
 def _raw_to_reply(raw: tuple) -> AgentReply:
     """Convert a raw tuple from the contract into an AgentReply."""
     return AgentReply(
-        output_hash=_to_hex_str(raw[0]),
-        output=raw[1],
-        timestamp=raw[2],
-        replier=raw[3],
-        prev_task_hashes=[_to_hex_str(h) for h in raw[4]],
-        workflow_run_id=_to_hex_str(raw[5]),
+        operation_id=_to_hex_str(raw[0]),
+        output_hash=_to_hex_str(raw[1]),
+        output=raw[2],
+        timestamp=raw[3],
+        replier=raw[4],
+        prev_task_hashes=[_to_hex_str(h) for h in raw[5]],
+        workflow_run_id=_to_hex_str(raw[6]),
     )
 
 
 def _reply_to_raw(reply: AgentReply) -> tuple:
     """Convert an AgentReply to a raw tuple for contract submission."""
     return (
+        Web3.to_bytes(hexstr=reply.operation_id),
         Web3.to_bytes(hexstr=reply.output_hash),
         reply.output,
         reply.timestamp,

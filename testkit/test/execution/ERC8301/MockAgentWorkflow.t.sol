@@ -71,7 +71,9 @@ contract MockAgentWorkflowTest is Test {
         bytes32[] memory prevTaskHashes = new bytes32[](1);
         prevTaskHashes[0] = keccak256("task");
 
+        bytes32 opId = keccak256("op-store-1");
         AgentReply memory reply = AgentReply({
+            operationId: opId,
             outputHash: outputHash,
             output: "reply output",
             timestamp: block.timestamp,
@@ -81,12 +83,39 @@ contract MockAgentWorkflowTest is Test {
         });
 
         vm.prank(alice);
-        workflow.onAgentReply(reply);
+        bytes32 returnedHash = workflow.onAgentReply(reply);
 
         bytes32 innerHash = keccak256(abi.encodePacked(prevTaskHashes));
-        bytes32 replyHash = keccak256(abi.encode(outputHash, reply.timestamp, alice, innerHash, runId));
+        bytes32 replyHash = keccak256(abi.encode(opId, outputHash, reply.timestamp, alice, innerHash, runId));
+        assertEq(returnedHash, replyHash, "onAgentReply must return canonical replyHash");
+
+        assertEq(
+            workflow.getReplyHashByOperation(runId, alice, opId),
+            replyHash,
+            "getReplyHashByOperation must resolve anchored operation"
+        );
+        assertEq(
+            workflow.getReplyHashByOperation(runId, alice, keccak256("unknown-op")),
+            bytes32(0),
+            "unknown operation must return bytes32(0)"
+        );
+
+        // Retry with same operationId resolves to the same canonical replyHash
+        AgentReply memory retryReply = AgentReply({
+            operationId: opId,
+            outputHash: keccak256("different retry output"),
+            output: "different retry output",
+            timestamp: block.timestamp + 10,
+            replier: alice,
+            prevTaskHashes: prevTaskHashes,
+            workflowRunId: runId
+        });
+        vm.prank(alice);
+        bytes32 retryHash = workflow.onAgentReply(retryReply);
+        assertEq(retryHash, replyHash, "retry under same operationId must return canonical replyHash");
 
         (AgentReply memory storedReply,,,) = workflow.getAgentReply(replyHash);
+        assertEq(storedReply.operationId, opId);
         assertEq(storedReply.outputHash, outputHash);
         assertEq(storedReply.replier, alice);
     }
@@ -98,11 +127,13 @@ contract MockAgentWorkflowTest is Test {
         vm.prank(alice);
         bytes32 runId = workflow.run(inputHash, "test input", expiresAt);
 
+        bytes32 opId = keccak256("op-prove-1");
         bytes32 outputHash = keccak256("reply output");
         bytes32[] memory prevTaskHashes = new bytes32[](1);
         prevTaskHashes[0] = keccak256("task");
 
         AgentReply memory reply = AgentReply({
+            operationId: opId,
             outputHash: outputHash,
             output: "reply output",
             timestamp: block.timestamp,
@@ -112,10 +143,11 @@ contract MockAgentWorkflowTest is Test {
         });
 
         vm.prank(alice);
-        workflow.onAgentReply(reply);
+        bytes32 replyHash = workflow.onAgentReply(reply);
 
         bytes32 innerHash = keccak256(abi.encodePacked(prevTaskHashes));
-        bytes32 replyHash = keccak256(abi.encode(outputHash, reply.timestamp, alice, innerHash, runId));
+        bytes32 expectedHash = keccak256(abi.encode(opId, outputHash, reply.timestamp, alice, innerHash, runId));
+        assertEq(replyHash, expectedHash);
 
         bytes32[] memory replyHashes = new bytes32[](1);
         replyHashes[0] = replyHash;

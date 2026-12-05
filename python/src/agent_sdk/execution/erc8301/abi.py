@@ -54,6 +54,7 @@ AGENT_WORKFLOW_ABI = [
                 "name": "reply",
                 "type": "tuple",
                 "components": [
+                    {"name": "operationId", "type": "bytes32"},
                     {"name": "outputHash", "type": "bytes32"},
                     {"name": "output", "type": "bytes"},
                     {"name": "timestamp", "type": "uint256"},
@@ -69,6 +70,17 @@ AGENT_WORKFLOW_ABI = [
     },
     {
         "type": "function",
+        "name": "getReplyHashByOperation",
+        "stateMutability": "view",
+        "inputs": [
+            {"name": "workflowRunId", "type": "bytes32"},
+            {"name": "replier", "type": "address"},
+            {"name": "operationId", "type": "bytes32"},
+        ],
+        "outputs": [{"name": "replyHash", "type": "bytes32"}],
+    },
+    {
+        "type": "function",
         "name": "onAgentReply",
         "stateMutability": "nonpayable",
         "inputs": [
@@ -76,6 +88,7 @@ AGENT_WORKFLOW_ABI = [
                 "name": "reply",
                 "type": "tuple",
                 "components": [
+                    {"name": "operationId", "type": "bytes32"},
                     {"name": "outputHash", "type": "bytes32"},
                     {"name": "output", "type": "bytes"},
                     {"name": "timestamp", "type": "uint256"},
@@ -85,7 +98,7 @@ AGENT_WORKFLOW_ABI = [
                 ],
             },
         ],
-        "outputs": [],
+        "outputs": [{"name": "replyHash", "type": "bytes32"}],
     },
     {
         "type": "function",
@@ -105,6 +118,16 @@ AGENT_WORKFLOW_ABI = [
             {"name": "workflowRunId", "type": "bytes32", "indexed": True},
             {"name": "stage", "type": "uint8", "indexed": True},
             {"name": "taskHash", "type": "bytes32", "indexed": True},
+        ],
+    },
+    {
+        "type": "event",
+        "name": "AgentReplyAnchored",
+        "anonymous": False,
+        "inputs": [
+            {"name": "workflowRunId", "type": "bytes32", "indexed": True},
+            {"name": "replyHash", "type": "bytes32", "indexed": True},
+            {"name": "replier", "type": "address", "indexed": True},
         ],
     },
     {

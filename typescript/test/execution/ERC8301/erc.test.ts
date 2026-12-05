@@ -56,10 +56,12 @@ describe('AgentWorkflowClient (ERC-8301)', () => {
 
     const { workflowRunId } = await client.run(inputHash, '0x74657374207265706c7920666c6f77', expiresAt)
 
+    const operationId = keccak256(toHex('ts-op-reply-1'))
     const outputHash = keccak256(toHex('reply output'))
     const now = BigInt(Math.floor(Date.now() / 1000))
 
     const reply: AgentReply = {
+      operationId,
       outputHash,
       output: '0x7265706c79206f7574707574',
       timestamp: now,
@@ -68,19 +70,40 @@ describe('AgentWorkflowClient (ERC-8301)', () => {
       workflowRunId,
     }
 
-    await client.onAgentReply(reply)
+    const returnedHash = await client.onAgentReply(reply)
 
     // Compute the expected replyHash
     const { computeReplyHash } = await import('../../../src/execution/ERC8301/recompute.js')
     const replyHash = computeReplyHash(
+      operationId,
       outputHash,
       now,
       account.address,
       '0x' as `0x${string}`,
       workflowRunId,
     )
+    expect(returnedHash).toBe(replyHash)
+
+    const byOp = await client.getReplyHashByOperation(workflowRunId, account.address, operationId)
+    expect(byOp).toBe(replyHash)
+
+    const unknown = await client.getReplyHashByOperation(
+      workflowRunId,
+      account.address,
+      keccak256(toHex('ts-op-unknown')),
+    )
+    expect(unknown).toBe('0x0000000000000000000000000000000000000000000000000000000000000000')
+
+    // Retry under same operationId returns canonical replyHash
+    const retryHash = await client.onAgentReply({
+      ...reply,
+      outputHash: keccak256(toHex('retry output')),
+      timestamp: now + 10n,
+    })
+    expect(retryHash).toBe(replyHash)
 
     const { reply: storedReply, verifier, proven } = await client.getReply(replyHash)
+    expect(storedReply.operationId).toBe(operationId)
     expect(storedReply.outputHash).toBe(outputHash)
     expect(storedReply.replier.toLowerCase()).toBe(account.address.toLowerCase())
     expect(storedReply.workflowRunId).toBe(workflowRunId)
@@ -94,10 +117,12 @@ describe('AgentWorkflowClient (ERC-8301)', () => {
 
     const { workflowRunId } = await client.run(inputHash, '0x746573742070726f7665', expiresAt)
 
+    const operationId = keccak256(toHex('ts-op-prove-1'))
     const outputHash = keccak256(toHex('prove output'))
     const now = BigInt(Math.floor(Date.now() / 1000))
 
     const reply: AgentReply = {
+      operationId,
       outputHash,
       output: '0x70726f7665206f7574707574',
       timestamp: now,
@@ -106,16 +131,18 @@ describe('AgentWorkflowClient (ERC-8301)', () => {
       workflowRunId,
     }
 
-    await client.onAgentReply(reply)
+    const returnedHash = await client.onAgentReply(reply)
 
     const { computeReplyHash } = await import('../../../src/execution/ERC8301/recompute.js')
     const replyHash = computeReplyHash(
+      operationId,
       outputHash,
       now,
       account.address,
       '0x' as `0x${string}`,
       workflowRunId,
     )
+    expect(returnedHash).toBe(replyHash)
 
     await client.onAgentProve([replyHash], '0x70726f6f66' as `0x${string}`)
 
